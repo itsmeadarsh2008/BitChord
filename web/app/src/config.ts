@@ -1,5 +1,12 @@
 /** Build-time configuration, from Vite's `VITE_*` environment variables. */
 export const config = {
+  /**
+   * Running inside the Electrobun desktop shell (set by its relay, absent on
+   * Electron and the web). Like `desktop`, but true only for Electrobun, for
+   * the traffic that goes through its loopback proxy instead of the
+   * Electron-only channels (`bitchord-media://`, in-flight header rewrites).
+   */
+  electrobun: typeof window !== 'undefined' && !!(window as { bitchordDesktop?: { electrobun?: boolean } }).bitchordDesktop?.electrobun,
   /** Pinned in development by the manifest `key` (web/extension/wxt.config.ts). */
   chromiumExtensionId: import.meta.env.VITE_EXTENSION_ID_CHROMIUM || DEV_EXTENSION_ID,
   /** The extension packages (web/extension: `pnpm package` copies them into public/downloads). */

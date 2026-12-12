@@ -46,6 +46,14 @@ export interface ThumbarState {
 
 interface DesktopApi {
   platform: string;
+  /**
+   * Set only by the Electrobun shell's relay (web/desktop/src/view/relay.ts):
+   * the loopback proxy base (web/desktop/src/bun/proxy.ts) that carries
+   * YouTube, addon media and Listen Together traffic the Electron build
+   * rewrote in-flight instead. Absent on Electron and the web.
+   */
+  electrobun?: boolean;
+  proxyBase?: string;
   settings: {
     get(): Promise<DesktopSettings>;
     set(change: Partial<DesktopSettings>): Promise<DesktopSettings>;
@@ -72,6 +80,16 @@ interface DesktopApi {
   };
   windowControls?: WindowControls;
   window?: DesktopWindow;
+}
+
+/**
+ * The loopback proxy base when running inside the Electrobun shell,
+ * else null. Read live: the relay sets it before any page module runs,
+ * but the page must not cache it at import time in tests.
+ */
+export function electrobunProxyBase(): string | null {
+  const base = typeof window !== 'undefined' ? (window as { bitchordDesktop?: DesktopApi }).bitchordDesktop?.proxyBase : undefined;
+  return typeof base === 'string' && base ? base : null;
 }
 
 export const desktop: DesktopApi | null =

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { config } from '@/config';
+import { electrobunProxyBase } from '@/desktop';
 import { ytAuthSnapshot } from '@/extension/useYtAuth';
 import { ServerClock } from './clock';
 import { cleanCode, CODE_LENGTH, sanitizeServerUrl } from './invite';
@@ -38,6 +39,19 @@ import {
 
 /** Empty only in a dev build run without VITE_PARTY_SERVER_URL; parties then need a custom server. */
 export const DEFAULT_SERVER = sanitizeServerUrl(config.partyServerUrl) ?? '';
+
+/**
+ * Routes a party URL through the Electrobun shell's loopback proxy, which
+ * strips the page's Origin (the server treats origin-less traffic as native,
+ * as the Electron build sent it). Direct everywhere else.
+ */
+export function routePartyUrl(raw: string): string {
+  const proxy = electrobunProxyBase();
+  if (!proxy || !raw) return raw;
+  const url = new URL(raw);
+  const path = url.pathname === '/' ? '' : url.pathname;
+  return `${proxy}/party/${url.host}${path}${url.search}`;
+}
 export const MAX_UPCOMING = 25;
 const PING_INTERVAL_MS = 15_000;
 const REPORT_INTERVAL_MS = 10_000;
@@ -179,7 +193,7 @@ async function errorOf(response: Response): Promise<PartyError> {
 async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', ...init.headers } });
+    response = await fetch(routePartyUrl(url), { ...init, headers: { 'Content-Type': 'application/json', ...init.headers } });
   } catch {
     throw new PartyError('unreachable', UNREACHABLE);
   }
@@ -268,7 +282,7 @@ export async function previewParty(rawCode: string, serverUrl?: string | null): 
 }
 
 function releaseSlot(base: string, code: string, held: string): Promise<void> {
-  return fetch(`${base}/api/parties/${code}/leave`, { method: 'POST', headers: { Authorization: `Bearer ${held}` } })
+  return fetch(routePartyUrl(`${base}/api/parties/${code}/leave`), { method: 'POST', headers: { Authorization: `Bearer ${held}` } })
     .then(() => undefined)
     .catch(() => undefined);
 }
@@ -413,7 +427,7 @@ function connect(): void {
     const { code } = useParty.getState();
     if (id !== loopId || !code || !token || !server) return;
     useParty.setState({ connection: 'connecting' });
-    const ws = new WebSocket(`${server.replace(/^http/, 'ws')}/ws/parties/${code}`, ['bitchord.v1', `bitchord.token.${token}`]);
+    const ws = new WebSocket(`${routePartyUrl(server).replace(/^http/, 'ws')}/ws/parties/${code}`, ['bitchord.v1', `bitchord.token.${token}`]);
     socket = ws;
     let opened = false;
     ws.onopen = () => {
@@ -457,7 +471,7 @@ async function checkMembership(): Promise<void> {
   const { code } = useParty.getState();
   if (!code || !token || !server) return;
   try {
-    const response = await fetch(`${server}/api/parties/${code}`, { headers: { Authorization: `Bearer ${token}` } });
+    const response = await fetch(routePartyUrl(`${server}/api/parties/${code}`), { headers: { Authorization: `Bearer ${token}` } });
     if (response.status === 401 || response.status === 404) {
       const why = await errorOf(response);
       await leaveParty();

@@ -26,13 +26,38 @@ function requirePartyServer(mode: string): void {
 
 export default defineConfig(({ command, mode }) => {
   if (command === 'build') requirePartyServer(mode);
+  // The Electrobun desktop's dev loop (web/desktop/scripts/eb-dev.mjs):
+  // serve the view relay from outside the root and define the platform.
+  // Inert otherwise — the website and extension builds never set the flag.
+  const ebDev = process.env.BITCHORD_EB_DEV === '1';
+  const ebDevkit = fileURLToPath(new URL('../desktop/.hutch/devkit', import.meta.url));
+  const ebRelayEntry = fileURLToPath(new URL('../desktop/src/view/relay-dev-entry.ts', import.meta.url));
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [
+      react(),
+      tailwindcss(),
+      ...(ebDev
+        ? [
+            {
+              name: 'bitchord-electrobun-relay',
+              transformIndexHtml: (html: string) =>
+                html.replace(
+                  '<script type="module" src="/src/main.tsx">',
+                  `<script type="module" src="/@fs${ebRelayEntry}"></script>\n    <script type="module" src="/src/main.tsx">`,
+                ),
+            },
+          ]
+        : []),
+    ],
     define: {
       DEV_EXTENSION_ID: JSON.stringify(devExtensionId()),
+      ...(ebDev ? { __BITCHORD_PLATFORM__: JSON.stringify(process.platform) } : {}),
     },
     resolve: {
-      alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+      alias: {
+        '@': fileURLToPath(new URL('./src', import.meta.url)),
+        ...(ebDev ? { 'electrobun/view': `${ebDevkit}/api/browser/index.ts` } : {}),
+      },
     },
     // AutoMix's analysis worker (playback/automix): essentia.js's 2021-era
     // Emscripten glue breaks under dep pre-bundling, and the worker is a module.

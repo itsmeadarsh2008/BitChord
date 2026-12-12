@@ -218,8 +218,9 @@ export class YouTubeEngine {
     });
     await player.attach(this.audio);
     // Addon media goes through the desktop app (addons/media.ts); YouTube's never does.
+    // Inside the Electrobun shell every media URL goes through its loopback proxy instead.
     player.getNetworkingEngine()?.registerRequestFilter((_type, request) => {
-      if (this.proxyMedia) request.uris = request.uris.map(proxied);
+      if (this.proxyMedia || config.electrobun) request.uris = request.uris.map(proxied);
     });
     player.addEventListener('error', (event) => this.onShakaError((event as unknown as { detail: shaka.util.Error }).detail));
     this.player = player;

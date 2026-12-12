@@ -1,16 +1,23 @@
 import { config } from '@/config';
+import { electrobunProxyBase } from '@/desktop';
 
 /**
- * An addon's media URL as the player fetches it. On the desktop app,
+ * An addon's media URL as the player fetches it. On the Electron desktop app,
  * `https://host/path` becomes `bitchord-media://host/path`, which the main
  * process fetches without an Origin (web/desktop/src/addons.ts): Tidal's CDN
  * answers 403 to any request that carries one, and a reply without CORS
- * headers would be silent inside Web Audio. Everything else is left alone.
+ * headers would be silent inside Web Audio. Inside the Electrobun shell the
+ * same URL goes through its loopback proxy instead (no custom scheme there),
+ * keeping the host-and-path shape so relative DASH segments resolve.
+ * Everything else is left alone.
  */
 export const MEDIA_SCHEME = 'bitchord-media';
 
 export function proxied(url: string): string {
-  if (!config.desktop || !url.startsWith('https://')) return url;
+  if (!url.startsWith('https://')) return url;
+  const proxy = electrobunProxyBase();
+  if (proxy) return `${proxy}/media/${url.slice('https://'.length)}`;
+  if (!config.desktop) return url;
   return `${MEDIA_SCHEME}://${url.slice('https://'.length)}`;
 }
 

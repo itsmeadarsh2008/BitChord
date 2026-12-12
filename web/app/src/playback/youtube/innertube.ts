@@ -1,6 +1,7 @@
 import type { Innertube, Types } from 'youtubei.js/web';
 import { getBridge } from '@/extension/bridge';
 import { ensureYtAuth, identityOf, noteMusicIdentity } from '@/extension/useYtAuth';
+import { electrobunProxyBase } from '@/desktop';
 import { trackLog } from '../trackLog';
 
 /**
@@ -119,6 +120,12 @@ async function simpleRequestFetch(input: RequestInfo | URL, init?: RequestInit):
     return fetch(input, init);
   }
 
+  // Inside the Electrobun shell the loopback proxy impersonates the web client
+  // (web/desktop/src/bun/proxy.ts); the Electron build rewrites these headers
+  // in-flight instead. Same simple-request shape, different host.
+  const proxy = electrobunProxyBase();
+  const target = proxy ? `${proxy}/yt/${url.hostname}${url.pathname}${url.search}` : url.toString();
+
   const method = init?.method ?? request?.method ?? 'GET';
   const source = new Headers(init?.headers ?? request?.headers);
   const headers = new Headers();
@@ -132,7 +139,7 @@ async function simpleRequestFetch(input: RequestInfo | URL, init?: RequestInit):
   }
   if (body != null) headers.set('Content-Type', 'text/plain;charset=UTF-8');
 
-  return fetch(url, {
+  return fetch(target, {
     method,
     headers,
     body: body ?? null,

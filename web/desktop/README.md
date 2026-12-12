@@ -60,3 +60,24 @@ None of the builds is code-signed yet.
 - **Windows**: SmartScreen warns on first run. Choose *More info*, then *Run anyway*.
 - **macOS**: Gatekeeper blocks the first launch. Right-click the app, choose *Open*, or run `xattr -cr /Applications/BitChord.app`. A Developer ID and notarization would remove this.
 - **Linux**: on distributions that restrict unprivileged user namespaces (Ubuntu 24.04 and later), the AppImage may refuse to start. In that case, use the .deb, or start the AppImage with `--no-sandbox`.
+
+## Electrobun port
+
+An alternative shell for the same player, next to the Electron one: the window is an Electrobun `BrowserWindow` over `views://mainview` (the site's build with `src/view/relay.ts` injected, which sets `window.bitchordDesktop`), and the extension's work runs in the Bun main process (`src/bun/`). `src/rpcSchema.ts` is the main↔page contract.
+
+```bash
+corepack pnpm --dir web/desktop eb:prepare     # fetch the Electrobun devkit (.hutch/, ignored)
+corepack pnpm --dir web/desktop eb:typecheck   # tsc against the devkit
+corepack pnpm --dir web/desktop eb:dev         # the site on :5173 + the app against it
+VITE_PARTY_SERVER_URL=https://… corepack pnpm --dir web/desktop eb:build   # stage + package for this OS
+```
+
+`eb:build` first stages the renderer (`.eb-stage/`, ignored): it builds `web/app` (needs `VITE_PARTY_SERVER_URL`, as the site's build does), bundles the relay with esbuild, and injects it as a module script before the app's own. Then it shells to `hutch electrobun build`, which needs the `hutch` binary and, on Linux, the system WebKitGTK libraries (`webkitgtk-6.0`).
+
+Behavioral differences from the Electron app, all visible to users:
+
+- **Discord sign-in is unavailable.** It needs to read a discord.com tab (`scripting.executeScript`), which this runtime doesn't allow; Spotify and YouTube Music sign-ins work as before.
+- **Closing works differently.** The OS close button can't be vetoed, so it always closes the window: the app itself stays running while the tray is up (reopening restores the session), and quits without it. The page's own close control hides to the tray instead, while close-to-tray is on.
+- **Fullscreen is the page's own.** There is no window-fullscreen API, so video fullscreen is DOM fullscreen inside the window.
+- **Addon secrets are sealed, not keychained.** Electrobun exposes no OS keychain, so `src/bun/keychain.ts` seals with AES-256-GCM under a key derived from the install's stable ID. Another process running as you on the same machine can derive it; without the install's identity files, nobody can. Plain values from older builds keep working.
+- **YouTube, addon audio and Listen Together go through a loopback proxy** (`src/bun/proxy.ts`, `window.bitchordDesktop.proxyBase`). Electrobun has no request-rewriting layer, so the page routes that traffic to `http://127.0.0.1:48151–48160`, which strips the page's `Origin` exactly as the old in-flight rewrites did.
